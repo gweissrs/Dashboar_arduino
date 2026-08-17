@@ -1,0 +1,107 @@
+/* =====================================================================
+   SmartClass IoT - Leitura de conforto termico da sala
+   Placa.....: Arduino UNO
+   Sensor....: DHT11 (temperatura + umidade)
+   Saida.....: Monitor Serial + LED de alerta
+   Autor.....: [seu nome]
+   Data......: [data]
+   =====================================================================
+
+   LIGACOES (confira antes de ligar a USB):
+
+     DHT11 VCC  -> 5V do Arduino
+     DHT11 GND  -> GND do Arduino
+     DHT11 DATA -> pino digital 2
+       (se o seu DHT11 for a peca azul de 4 pinos, coloque um resistor
+        de 10k ohm entre VCC e DATA. O modulo de 3 pinos ja tem.)
+
+     LED  perna longa (+) -> pino digital 8
+     LED  perna curta (-) -> resistor 220 ohm -> GND
+
+   BIBLIOTECA NECESSARIA (instale antes de compilar):
+     Arduino IDE > Ferramentas > Gerenciar Bibliotecas
+     Procure e instale: "DHT sensor library" (Adafruit)
+     Ela vai pedir para instalar junto a "Adafruit Unified Sensor" - aceite.
+   ===================================================================== */
+
+#include "DHT.h"
+
+// ---------- CONFIGURACAO DO HARDWARE ----------
+#define PINO_DHT   2        // pino de dados do sensor
+#define TIPO_DHT   DHT11    // troque para DHT22 se usar o sensor branco
+#define PINO_LED   8        // LED que sinaliza alerta
+
+DHT dht(PINO_DHT, TIPO_DHT);
+
+// ---------- REGRA DE CONFORTO TERMICO ----------
+// Justifique estes numeros no relatorio (ver NBR 16401-2 e NR-17).
+// O DHT11 erra ate +/- 2 C, entao nao use faixas estreitas demais.
+const float LIMITE_ATENCAO = 26.0;   // acima disso: ATENCAO
+const float LIMITE_CRITICO = 29.0;   // acima disso: CRITICO
+
+// ---------- MODO DE SAIDA ----------
+// false = texto legivel, para print do Monitor Serial (evidencia da Aula 2)
+// true  = "temperatura;umidade;status", para o dashboard HTML ler (Aula 3)
+const bool MODO_DASHBOARD = true;
+
+// Intervalo entre leituras. O DHT11 nao aceita menos de 1000 ms.
+const unsigned long INTERVALO = 2000;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(PINO_LED, OUTPUT);
+  dht.begin();
+  delay(2000);            // tempo de estabilizacao do sensor
+}
+
+void loop() {
+  float umidade    = dht.readHumidity();
+  float temperatura = dht.readTemperature();   // em graus Celsius
+
+  // O DHT falha de vez em quando. Sem esta checagem o painel mostra "nan".
+  if (isnan(temperatura) || isnan(umidade)) {
+    if (!MODO_DASHBOARD) {
+      Serial.println("Falha na leitura do sensor - verifique a ligacao");
+    }
+    delay(INTERVALO);
+    return;
+  }
+
+  String status = classificar(temperatura);
+
+  // Atuador: LED aceso quando a sala sai do conforto
+  if (status == "CONFORTAVEL") {
+    digitalWrite(PINO_LED, LOW);
+  } else {
+    digitalWrite(PINO_LED, HIGH);
+  }
+
+  mostrar(temperatura, umidade, status);
+
+  delay(INTERVALO);
+}
+
+// Converte o numero em uma decisao. Esta funcao E o "sistema inteligente".
+String classificar(float temperatura) {
+  if (temperatura >= LIMITE_CRITICO) return "CRITICO";
+  if (temperatura >= LIMITE_ATENCAO) return "ATENCAO";
+  return "CONFORTAVEL";
+}
+
+void mostrar(float temperatura, float umidade, String status) {
+  if (MODO_DASHBOARD) {
+    // Formato que o JavaScript vai separar por ponto-e-virgula
+    Serial.print(temperatura, 1);
+    Serial.print(";");
+    Serial.print(umidade, 0);
+    Serial.print(";");
+    Serial.println(status);
+  } else {
+    Serial.print("Temperatura: ");
+    Serial.print(temperatura, 1);
+    Serial.print(" C | Umidade: ");
+    Serial.print(umidade, 0);
+    Serial.print(" % | Status: ");
+    Serial.println(status);
+  }
+}
